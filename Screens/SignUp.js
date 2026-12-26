@@ -8,20 +8,24 @@ import {
   ScrollView,
   Alert,
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../types';
 import { useLanguage } from '../context/languageContext';
-import { useNavigation } from '@react-navigation/native';
+import {useNavigation} from '@react-navigation/native';
+import { apiUrl } from '../config/api';
+import { AuthHeader, Field, Checkbox, PrimaryButton, ErrorBox, authStyles } from '../components/AuthUI';
 
 
 
 const SignUp = () => {
   const { language } = useLanguage(); // Access language context
 
-  const navigation = useNavigation;
+  const navigation = useNavigation();
 
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -36,141 +40,192 @@ const SignUp = () => {
   const userRole = 'User';
 
   const handleSubmit = async () => {
-    if (!firstName || !lastName || !email || !phoneNumber || !password || !confirmPassword) {
-      setError(language === 'te' ? 'దయచేసి అన్ని ఫీల్డ్స్ పూరించండి' : 'Please fill out all fields');
-      return;
-    }
+ if (!firstName || !lastName || !email || !password || !confirmPassword) {
+  setError(language === 'te' ? 'దయచేసి అన్ని అవసరమైన ఫీల్డ్స్ పూరించండి' : 'Please fill out all required fields');
+  return;
+}
 
-    if (password !== confirmPassword) {
-      setError(language === 'te' ? 'పాస్‌వర్డ్లు సరిపోలడం లేదు' : 'Passwords do not match');
-      return;
-    }
 
-    if (!isChecked) {
-      setError(language === 'te' ? 'దయచేసి షరతులను అంగీకరించండి' : 'Please accept the Terms and Conditions');
-      return;
-    }
+  if (password !== confirmPassword) {
+    setError(language === 'te' ? 'పాస్‌వర్డ్లు సరిపోలడం లేదు' : 'Passwords do not match');
+    return;
+  }
 
-    setError('');
-    setLoading(true);
+  if (!isChecked) {
+    setError(language === 'te' ? 'దయచేసి షరతులను అంగీకరించండి' : 'Please accept the Terms and Conditions');
+    return;
+  }
 
-    try {
-      const response = await axios.post(
-        'https://3jvmmmwqx6.execute-api.ap-south-1.amazonaws.com/auth/signup',
-        { email, password, firstName, lastName, phoneNumber, role: userRole },
-        {
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-          },
-        }
-      );
+  const passwordRegex = /^(?=.*[A-Z])(?=.*[a-z])(?=.*\d)(?=.*[!@#$%^&*]).{8,}$/;
+  if (!passwordRegex.test(password)) {
+    setError(language === 'te'
+      ? 'పాస్‌వర్డ్‌లో పెద్ద అక్షరం, చిన్న అక్షరం, సంఖ్య, ప్రత్యేక అక్షరం ఉండాలి'
+      : 'Password must include uppercase, lowercase, number, and special character');
+    return;
+  }
 
-      if (response.status === 200) {
-        const data = response.data;
+ let formattedPhone = null;
 
-        // Save user details to AsyncStorage
-        await AsyncStorage.setItem('token', data.token);
-        await AsyncStorage.setItem('email', data.user.email);
-        await AsyncStorage.setItem('role', data.user.role);
-        await AsyncStorage.setItem('firstName', data.user.firstName);
-        await AsyncStorage.setItem('lastName', data.user.lastName);
+if (phoneNumber.trim() !== '' && phoneNumber.trim() !== '+91') {
+  const cleanedPhone = phoneNumber.replace(/\s/g, '');
+  const digitsOnly = cleanedPhone.replace(/\D/g, '');
 
-        Alert.alert(language === 'te' ? 'విజయం' : 'Success', language === 'te' ? 'ఖాతా విజయవంతంగా రూపొందించబడింది!' : 'Account Created Successfully!');
-        navigation.replace('Home');
-      } else {
-        setError(language === 'te' ? 'సైన్ అప్ విఫలమైంది. మళ్లీ ప్రయత్నించండి.' : 'SignUp failed. Please try again.');
+  if (!/^91\d{10}$/.test(digitsOnly)) {
+    setError(language === 'te' ? 'సరైన 10 అంకెల భారత ఫోన్ నంబర్ ఇవ్వండి' : 'Enter valid 10-digit Indian phone number');
+    return;
+  }
+
+  formattedPhone = `+${digitsOnly}`;
+}
+
+
+  setError('');
+  setLoading(true);
+
+  try {
+    const response = await axios.post(
+      apiUrl('/auth/signup'),
+      {
+        email: email.trim().toLowerCase(),
+        password,
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        phoneNumber: formattedPhone,
+        role: userRole,
+      },
+      {
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
       }
-    } catch (err) {
-      console.error('SignUp Error:', err);
-      setError(language === 'te' ? 'నెట్‌వర్క్ లోపం. మళ్లీ ప్రయత్నించండి.' : 'Network error. Please try again.');
-    } finally {
-      setLoading(false);
+    );
+
+
+    if (response.status === 200) {
+      const data = response.data;
+
+      await AsyncStorage.setItem('token', data.token);
+      await AsyncStorage.setItem('email', data.user.email);
+      await AsyncStorage.setItem('role', data.user.role);
+      await AsyncStorage.setItem('firstName', data.user.firstName);
+      await AsyncStorage.setItem('lastName', data.user.lastName);
+
+
+      navigation.navigate("Home");
+      
+    } else {
+      setError(language === 'te' ? 'సైన్ అప్ విఫలమైంది. మళ్లీ ప్రయత్నించండి.' : (response.data.message || 'Sign Up failed. Please try again.'));
     }
-  };
+  } catch (err) {
+    console.error('SignUp Error:', err.response?.data || err.message);
+    setError(language === 'te' ? 'నెట్‌వర్క్ లోపం. మళ్లీ ప్రయత్నించండి.' : 'Network error. Please try again.');
+  } finally {
+    setLoading(false);
+  }
+};
+
+
+  const te = language === 'te';
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.logo}>{language === 'te' ? 'నమోదు' : 'Sign Up'}</Text>
-
-      {error ? <Text style={styles.errorText}>{error}</Text> : null}
-
-      <View style={styles.inputContainer}>
-        <TextInput
-          placeholder={language === 'te' ? 'మొదటి పేరు' : 'First Name'}
-          placeholderTextColor="#d97706"
-          value={firstName}
-          onChangeText={setFirstName}
-          style={styles.input}
-        />
-        <TextInput
-          placeholder={language === 'te' ? 'చివరి పేరు' : 'Last Name'}
-          placeholderTextColor="#d97706"
-          value={lastName}
-          onChangeText={setLastName}
-          style={styles.input}
-        />
-        <TextInput
-          placeholder={language === 'te' ? 'ఈమెయిల్' : 'Email'}
-          placeholderTextColor="#d97706"
-          value={email}
-          onChangeText={setEmail}
-          keyboardType="email-address"
-          style={styles.input}
-        />
-        <TextInput
-          placeholder={language === 'te' ? 'ఫోన్ నంబర్' : 'Phone Number'}
-          placeholderTextColor="#d97706"
-          value={phoneNumber}
-          onChangeText={setPhoneNumber}
-          keyboardType="phone-pad"
-          style={styles.input}
-        />
-        <TextInput
-          placeholder={language === 'te' ? 'పాస్‌వర్డ్' : 'Password'}
-          placeholderTextColor="#d97706"
-          secureTextEntry
-          value={password}
-          onChangeText={setPassword}
-          style={styles.input}
-        />
-        <TextInput
-          placeholder={language === 'te' ? 'పాస్‌వర్డ్‌ను నిర్ధారించండి' : 'Confirm Password'}
-          placeholderTextColor="#d97706"
-          secureTextEntry
-          value={confirmPassword}
-          onChangeText={setConfirmPassword}
-          style={styles.input}
+    <KeyboardAvoidingView style={authStyles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <View style={authStyles.blobTop} pointerEvents="none" />
+      <View style={authStyles.blobBottom} pointerEvents="none" />
+      <ScrollView contentContainerStyle={authStyles.scroll} keyboardShouldPersistTaps="handled">
+        <AuthHeader
+          title={te ? 'నమోదు' : 'Create account'}
+          subtitle={te ? 'Q News లో చేరండి' : 'Join Q News in less than a minute'}
+          onBack={navigation.canGoBack() ? () => navigation.goBack() : undefined}
         />
 
-        <View style={styles.checkboxContainer}>
-          <TouchableOpacity onPress={() => setIsChecked(!isChecked)} style={[styles.checkbox, isChecked && styles.checkboxChecked]}>
-            {isChecked && <Text style={styles.checkboxCheckmark}>✔</Text>}
-          </TouchableOpacity>
-          <Text style={styles.checkboxLabel}>
-            {language === 'te' ? 'నేను అంగీకరిస్తున్నాను' : 'I agree to the'}{' '}
-            <Text style={styles.linkText} onPress={() => navigation.navigate('TermsAndConditions')}>
-              {language === 'te' ? 'నిబంధనలు మరియు షరతులు' : 'Terms and Conditions'}
+        <View style={authStyles.card}>
+          <ErrorBox message={error} />
+          <View style={localStyles.row}>
+            <Field
+              style={localStyles.half}
+              label={te ? 'మొదటి పేరు' : 'First name'}
+              icon="user"
+              placeholder={te ? 'మొదటి పేరు' : 'First'}
+              value={firstName}
+              onChangeText={setFirstName}
+              textContentType="givenName"
+            />
+            <Field
+              style={localStyles.half}
+              label={te ? 'చివరి పేరు' : 'Last name'}
+              placeholder={te ? 'చివరి పేరు' : 'Last'}
+              value={lastName}
+              onChangeText={setLastName}
+              textContentType="familyName"
+            />
+          </View>
+          <Field
+            label={te ? 'ఈమెయిల్' : 'Email address'}
+            icon="mail"
+            placeholder="you@example.com"
+            value={email}
+            onChangeText={setEmail}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            textContentType="emailAddress"
+          />
+          <Field
+            label={te ? 'ఫోన్ నంబర్ (ఐచ్చికం)' : 'Phone number (optional)'}
+            icon="phone"
+            value={phoneNumber}
+            onChangeText={setPhoneNumber}
+            keyboardType="phone-pad"
+            textContentType="telephoneNumber"
+          />
+          <Field
+            label={te ? 'పాస్‌వర్డ్' : 'Password'}
+            icon="lock"
+            placeholder={te ? 'పాస్‌వర్డ్' : 'At least 8 characters'}
+            secure
+            value={password}
+            onChangeText={setPassword}
+            autoCapitalize="none"
+            textContentType="newPassword"
+          />
+          <Field
+            label={te ? 'పాస్‌వర్డ్‌ను నిర్ధారించండి' : 'Confirm password'}
+            icon="lock"
+            placeholder={te ? 'మళ్ళీ నమోదు చేయండి' : 'Type it again'}
+            secure
+            value={confirmPassword}
+            onChangeText={setConfirmPassword}
+            autoCapitalize="none"
+            textContentType="newPassword"
+          />
+          <Checkbox checked={isChecked} onToggle={() => setIsChecked(!isChecked)}>
+            {te ? 'నేను ' : 'I agree to the '}
+            <Text style={authStyles.link} onPress={() => navigation.navigate('Terms')}>
+              {te ? 'నిబంధనలు మరియు షరతులు' : 'Terms and Conditions'}
+            </Text>
+            {te ? ' అంగీకరిస్తున్నాను' : ''}
+          </Checkbox>
+          <PrimaryButton title={te ? 'నమోదు' : 'Sign Up'} onPress={handleSubmit} loading={loading} />
+        </View>
+
+        <View style={authStyles.footer}>
+          <Text style={authStyles.footerText}>
+            {te ? 'ఖాతా కలిగి ఉన్నారా? ' : 'Already have an account? '}
+            <Text style={authStyles.link} onPress={() => navigation.navigate('Login')}>
+              {te ? 'ప్రవేశించండి' : 'Log In'}
             </Text>
           </Text>
         </View>
-
-        <TouchableOpacity onPress={handleSubmit} style={styles.signUpButton} disabled={loading}>
-          {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.signUpButtonText}>{language === 'te' ? 'నమోదు' : 'Sign Up'}</Text>}
-        </TouchableOpacity>
-      </View>
-
-      <View style={styles.loginRedirect}>
-        <Text>
-          {language === 'te' ? 'ఖాతా కలిగి ఉన్నారా?' : 'Already have an account?'}{' '}
-          <Text style={styles.linkText} onPress={() => navigation.navigate('Login')}>
-            {language === 'te' ? 'ప్రవేశించండి' : 'Log In'}
-          </Text>
-        </Text>
-      </View>
-    </ScrollView>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 };
+
+const localStyles = StyleSheet.create({
+  row: { flexDirection: 'row', gap: 10 },
+  half: { flex: 1 },
+});
+
 
 export default SignUp;
 

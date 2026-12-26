@@ -1,12 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import {
-  TextInput,
   View,
   Text,
-  StyleSheet,
-  TouchableOpacity,
-  SafeAreaView,
-  ActivityIndicator,
+  ScrollView,
   KeyboardAvoidingView,
   Platform,
   TouchableWithoutFeedback,
@@ -15,6 +11,8 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useLanguage } from '../context/languageContext';
 import axios from 'axios';
+import { apiUrl } from '../config/api';
+import { AuthHeader, Field, Checkbox, PrimaryButton, ErrorBox, authStyles } from '../components/AuthUI';
 
 const Login = ({ navigation }) => {
   const { language } = useLanguage();
@@ -54,7 +52,7 @@ const Login = ({ navigation }) => {
 
     try {
       const response = await axios.post(
-        'https://3jvmmmwqx6.execute-api.ap-south-1.amazonaws.com/auth/signin',
+        apiUrl('/auth/signin'),
         { email, password },
         {
           headers: {
@@ -95,152 +93,68 @@ const Login = ({ navigation }) => {
     }
   };
 
+  const te = language === 'te';
+
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1 }}
+      style={authStyles.screen}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
+      <View style={authStyles.blobTop} pointerEvents="none" />
+      <View style={authStyles.blobBottom} pointerEvents="none" />
       <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-        <View style={styles.container}>
-          <SafeAreaView />
-          <Text style={styles.logo}>Login</Text>
+        <ScrollView contentContainerStyle={authStyles.scroll} keyboardShouldPersistTaps="handled">
+          <AuthHeader
+            title={te ? 'లాగిన్' : 'Welcome back'}
+            subtitle={te ? 'మీ ఖాతాలోకి ప్రవేశించండి' : 'Log in to like, comment and save your settings'}
+            onBack={navigation.canGoBack() ? () => navigation.goBack() : undefined}
+          />
 
-          {error ? <Text style={styles.errorText}>{error}</Text> : null}
-
-          <View style={styles.inputContainer}>
-            <TextInput
-              placeholder="Email"
+          <View style={authStyles.card}>
+            <ErrorBox message={error} />
+            <Field
+              label={te ? 'ఈమెయిల్' : 'Email address'}
+              icon="mail"
+              placeholder={te ? 'మీ ఈమెయిల్' : 'you@example.com'}
               value={email}
               onChangeText={setEmail}
-              style={styles.input}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoComplete="email"
+              textContentType="emailAddress"
             />
-            <TextInput
-              placeholder="Password"
-              secureTextEntry
+            <Field
+              label={te ? 'పాస్‌వర్డ్' : 'Password'}
+              icon="lock"
+              placeholder={te ? 'పాస్‌వర్డ్' : 'Your password'}
+              secure
               value={password}
               onChangeText={setPassword}
-              style={styles.input}
+              autoCapitalize="none"
+              textContentType="password"
             />
-
-            <View style={styles.checkboxContainer}>
-              <TouchableOpacity
-                onPress={() => setIsChecked(!isChecked)}
-                style={[styles.checkbox, isChecked && styles.checkboxChecked]}
-              >
-                {isChecked && <Text style={styles.checkboxCheckmark}>✔</Text>}
-              </TouchableOpacity>
-              <Text style={styles.checkboxLabel}>
-                I agree to the{' '}
-                <Text
-                  style={styles.linkText}
-                  onPress={() => navigation.navigate('TermsAndConditions')}
-                >
-                  Terms and Conditions
-                </Text>
+            <Checkbox checked={isChecked} onToggle={() => setIsChecked(!isChecked)}>
+              {te ? 'నేను ' : 'I agree to the '}
+              <Text style={authStyles.link} onPress={() => navigation.navigate('Terms')}>
+                {te ? 'నిబంధనలు మరియు షరతులు' : 'Terms and Conditions'}
               </Text>
-            </View>
-
-            <TouchableOpacity
-              onPress={handleSubmit}
-              style={styles.loginButton}
-              disabled={loading}
-            >
-              {loading ? (
-                <ActivityIndicator color="#fff" />
-              ) : (
-                <Text style={styles.loginButtonText}>Login</Text>
-              )}
-            </TouchableOpacity>
+              {te ? ' అంగీకరిస్తున్నాను' : ''}
+            </Checkbox>
+            <PrimaryButton title={te ? 'లాగిన్' : 'Log In'} onPress={handleSubmit} loading={loading} />
           </View>
 
-          <View style={styles.signUpContainer}>
-            <Text>
-              Don’t have an account?{' '}
-              <Text
-                style={styles.linkText}
-                onPress={() => navigation.navigate('SignUp')}
-              >
-                Sign Up
+          <View style={authStyles.footer}>
+            <Text style={authStyles.footerText}>
+              {te ? 'ఖాతా లేదా? ' : 'Don’t have an account? '}
+              <Text style={authStyles.link} onPress={() => navigation.navigate('SignUp')}>
+                {te ? 'సైన్ అప్' : 'Sign Up'}
               </Text>
             </Text>
           </View>
-        </View>
+        </ScrollView>
       </TouchableWithoutFeedback>
     </KeyboardAvoidingView>
   );
 };
 
 export default Login;
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#f5f5f5',
-  },
-  logo: {
-    fontSize: 32,
-    fontWeight: 'bold',
-    marginBottom: 20,
-    color: '#d97706',
-  },
-  inputContainer: {
-    width: '80%',
-    gap: 20,
-  },
-  input: {
-    borderWidth: 1,
-    borderRadius: 5,
-    padding: 10,
-    borderColor: '#d97706',
-    color: '#333',
-  },
-  checkboxContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 20,
-  },
-  checkbox: {
-    width: 20,
-    height: 20,
-    borderWidth: 1,
-    borderColor: '#d97706',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 10,
-  },
-  checkboxChecked: {
-    backgroundColor: '#d97706',
-  },
-  checkboxCheckmark: {
-    color: '#fff',
-    fontWeight: 'bold',
-    fontSize: 14,
-  },
-  checkboxLabel: {
-    fontSize: 14,
-  },
-  linkText: {
-    color: '#d97706',
-    textDecorationLine: 'underline',
-  },
-  errorText: {
-    color: 'red',
-    marginBottom: 10,
-  },
-  loginButton: {
-    backgroundColor: '#d97706',
-    paddingVertical: 10,
-    borderRadius: 5,
-    alignItems: 'center',
-  },
-  loginButtonText: {
-    color: '#fff',
-    fontWeight: 'bold',
-    fontSize: 16,
-  },
-  signUpContainer: {
-    marginTop: 20,
-  },
-});

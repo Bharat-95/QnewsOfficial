@@ -1,4 +1,4 @@
-import React, {useEffect, useState, useRef} from 'react';
+import React, {useEffect, useState, useRef, useCallback} from 'react';
 import {
   View,
   Text,
@@ -9,69 +9,28 @@ import {
   StatusBar,
   Platform,
   RefreshControl,
-  ScrollView,
-  TouchableWithoutFeedback,
+  TouchableOpacity,
 } from 'react-native';
 import axios from 'axios';
+import Icon from 'react-native-vector-icons/Feather';
 import {useLanguage} from '../../context/languageContext';
 import {useNavigation, useRoute} from '@react-navigation/native';
-import Like from '../../components/Like';
-import ShareButton from '../../components/Share';
-import Views from '../../components/Views';
-import Speak from '../../components/Speak';
+import StoryPage from '../../components/StoryPage';
+import {apiUrl} from '../../config/api';
+import {colors, fonts, radius, shadow, categoryLabel, matchesCategory} from '../../theme';
 
-const {width, height} = Dimensions.get('window');
-
-const stripHtmlTags = html => {
-  let text = html.replace(/<\/?[^>]+(>|$)/g, '');
-  text = text
-    .replace(/ /g, '')
-    .replace(/&/g, '&')
-    .replace(/</g, '<')
-    .replace(/>/g, '>')
-    .replace(/"/g, '"')
-    .replace(/'/g, "'");
-  return text;
-};
-
-
-const formatDate = dateString => {
-  const date = new Date(dateString);
-  const options = {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: true,
-  };
-  return date.toLocaleDateString('en-GB', options);
-};
-
-const getLineHeight = lang => (Platform.OS === 'ios' ? (lang === 'te' ? 30 : 28) : lang === 'te' ? 24 : 22);
-
-const getFontFamily = (lang, type) => {
-  if (lang === 'te') {
-    return type === 'headline'
-      ? Platform.OS === 'ios' ? 'Ramaraja' : 'Ramaraja-Regular'
-      : Platform.OS === 'ios' ? 'Mandali' : 'Mandali-Regular';
-  } else {
-    return type === 'headline' ? 'Poppins-SemiBold' : 'Poppins-Regular';
-  }
-};
-
-const getHeadlineFontSize = lang => (Platform.OS === 'ios' ? (lang === 'te' ? 24 : 18) : lang === 'te' ? 20 : 15);
-const getDescriptionFontSize = lang => (Platform.OS === 'ios' ? (lang === 'te' ? 20 : 17) : lang === 'te' ? 16 : 14);
+const {height} = Dimensions.get('window');
 
 const Category = ({setShowBottom, setShowHeader}) => {
   const navigation = useNavigation();
   const route = useRoute();
-  const {category} = route.params;
+  const {category} = route.params || {};
   const [newsList, setNewsList] = useState([]);
   const [refreshing, setRefreshing] = useState(false);
+  const [loading, setLoading] = useState(true);
   const scrollY = useRef(new Animated.Value(0)).current;
   const {language} = useLanguage();
+  const [pageH, setPageH] = useState(height);
 
   const handleTap = () => {
     setShowBottom?.(prev => {
@@ -87,109 +46,76 @@ const Category = ({setShowBottom, setShowHeader}) => {
     });
   };
 
-  const fetchNews = () => {
+  const fetchNews = useCallback(() => {
     setRefreshing(true);
-    axios
-      .get('https://3jvmmmwqx6.execute-api.ap-south-1.amazonaws.com/newsEn')
+    return axios
+      .get(apiUrl('/newsEn'))
       .then(res => {
-        const approved = res.data.data
-          .filter(i => i.status === 'Approved' && i.category === category)
+        const rows = Array.isArray(res.data?.data) ? res.data.data : [];
+        const approved = rows
+          .filter(i => i.status === 'Approved' && matchesCategory(i.category, category))
           .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
         setNewsList(approved);
       })
       .catch(err => console.error('Error fetching news:', err))
-      .finally(() => setRefreshing(false));
-  };
+      .finally(() => {
+        setRefreshing(false);
+        setLoading(false);
+      });
+  }, [category]);
 
   useEffect(() => {
     fetchNews();
-  }, [category]);
+  }, [fetchNews]);
 
-  const renderItem = ({item, index}) => {
-    const inputRange = [
-      (index - 1) * height,
-      index * height,
-      (index + 1) * height,
-    ];
+  const title = categoryLabel(category, language);
 
-    const opacity = scrollY.interpolate({
-      inputRange,
-      outputRange: [0, 1, 0],
-      extrapolate: 'clamp',
-    });
+  const renderItem = ({item, index}) => (
+    <StoryPage
+      item={item}
+      index={index}
+      scrollY={scrollY}
+      language={language}
+      onTap={handleTap}
+        pageHeight={pageH}
+      viewsUrl={`https://www.qnews.in/news/${item.newsId}`}
+    />
+  );
 
-    const scale = scrollY.interpolate({
-      inputRange,
-      outputRange: [0.95, 1, 0.95],
-      extrapolate: 'clamp',
-    });
-
+  if (loading) {
     return (
-      <TouchableWithoutFeedback onPress={handleTap}>
-        <Animated.View style={[styles.page, {opacity, transform: [{scale}]}]}>
-          <View style={styles.imageWrapper}>
-            {item.image ? (
-              <Image source={{uri: item.image}} style={styles.image} resizeMode="cover" />
-            ) : (
-              <View style={[styles.image, {backgroundColor: '#eee'}]} />
-            )}
-            <Image source={require('../../assets/Logo.png')} style={styles.logo} />
-          </View>
-
-          <View style={styles.fixedHeadlineContainer}>
-            <Text    style={[
-                styles.headline,
-                {
-                  fontFamily: getFontFamily(language, 'headline'),
-                  fontSize: getHeadlineFontSize(language),
-                },
-              ]}>
-              {language === 'te' ? item.headlineTe : item.headlineEn}
-            </Text>
-          </View>
-
-          <Text style={styles.reporterText}>
-            {item.employeeId} | {formatDate(item.createdAt)}
-          </Text>
-
-          <ScrollView style={styles.scrollableDescription} contentContainerStyle={styles.descriptionContainer}>
-            <Text
-              style={[
-                styles.description,
-                {
-                  fontFamily: getFontFamily(language, 'description'),
-                  fontSize: getDescriptionFontSize(language),
-                  lineHeight: getLineHeight(language),
-                },
-              ]}>
-              {stripHtmlTags(language === 'te' ? item.newsTe : item.newsEn)}
-            </Text>
-          </ScrollView>
-
-          <View style={styles.ButtonsContainer}>
-            <Like newsId={item.newsId} initialLikes={item.likes} initialLikedBy={item.likedBy} />
-            <ShareButton newsData={item} language={language} />
-            <Views postUrl={`https://www.qgroupmedia.com/news/${item.newsId}`} />
-            <Speak
-              newsText={stripHtmlTags(language === 'te' ? item.newsTe : item.newsEn)}
-              language={language === 'te' ? 'te-IN' : 'en-IN'}
-            />
-          </View>
-        </Animated.View>
-      </TouchableWithoutFeedback>
+      <View style={styles.center}>
+        <Image source={require('../../assets/Logo.png')} style={styles.loadingLogo} />
+      </View>
     );
-  };
+  }
+
+  if (newsList.length === 0) {
+    return (
+      <View style={styles.center}>
+        <View style={styles.emptyIcon}>
+          <Icon name="inbox" size={28} color={colors.brand} />
+        </View>
+        <Text style={styles.emptyTitle}>{title}</Text>
+        <Text style={styles.emptyText}>
+          {language === 'te' ? 'ఈ విభాగంలో ఇంకా వార్తలు లేవు.' : 'No news in this section yet.'}
+        </Text>
+        <TouchableOpacity style={styles.emptyButton} onPress={() => navigation.navigate('Home')}>
+          <Text style={styles.emptyButtonText}>{language === 'te' ? 'హోమ్‌కి వెళ్ళండి' : 'Go to Home'}</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
 
   return (
-    <View style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor="white" />
+    <View style={styles.container} onLayout={e => { const h = Math.round(e.nativeEvent.layout.height); if (h && h !== pageH) setPageH(h); }}>
       <Animated.FlatList
         data={newsList}
         renderItem={renderItem}
-        keyExtractor={(_, idx) => idx.toString()}
+        keyExtractor={(item, idx) => String(item.newsId || idx)}
         pagingEnabled
         showsVerticalScrollIndicator={false}
-        snapToInterval={height}
+        snapToInterval={pageH}
         snapToAlignment="start"
         decelerationRate={Platform.OS === 'ios' ? 'fast' : 0.8}
         scrollEventThrottle={16}
@@ -198,11 +124,11 @@ const Category = ({setShowBottom, setShowHeader}) => {
           [{nativeEvent: {contentOffset: {y: scrollY}}}],
           {useNativeDriver: true},
         )}
-        getItemLayout={(_, index) => ({length: height, offset: height * index, index})}
+        getItemLayout={(_, index) => ({ length: pageH, offset: pageH * index, index })}
         initialNumToRender={3}
         maxToRenderPerBatch={5}
         windowSize={5}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={fetchNews} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={fetchNews} tintColor={colors.brand} colors={[colors.brand]} />}
       />
     </View>
   );
@@ -211,59 +137,43 @@ const Category = ({setShowBottom, setShowHeader}) => {
 export default Category;
 
 const styles = StyleSheet.create({
-  container: {flex: 1, backgroundColor: 'black'},
-  page: {width, height, backgroundColor: 'white'},
-  imageWrapper: {
-    width: '100%',
-    height: height * 0.35,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: 'white',
-    overflow: 'hidden',
-  },
-  image: {
-    width: '100%',
-    height: '100%',
-  },
-  logo: {
-    position: 'absolute',
-    top: 10,
-    left: 10,
-    width: 40,
-    height: 40,
-    backgroundColor: 'white',
-    borderRadius: 5,
-    padding: 6,
-    resizeMode: 'contain',
-  },
-  fixedHeadlineContainer: {
-    paddingHorizontal: 15,
-    paddingTop: 6,
-    backgroundColor: 'white',
-  },
-  headline: {
-    color: '#E2670A',
-    fontSize: 20,
-  },
-  reporterText: {
-    paddingHorizontal: 15,
-    fontSize: 10,
-    fontWeight: '500',
-    paddingBottom: 7,
-  },
-  scrollableDescription: {
+  container: {flex: 1, backgroundColor: colors.paper},
+  center: {
     flex: 1,
-    backgroundColor: 'white',
-  },
-  descriptionContainer: {
-    paddingHorizontal: 15,
-    paddingBottom: 30,
-  },
-  ButtonsContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+    backgroundColor: colors.paper,
     alignItems: 'center',
-    bottom: '10%',
-    paddingHorizontal: 15,
+    justifyContent: 'center',
+    paddingHorizontal: 32,
   },
+  loadingLogo: {width: 120, height: 120, resizeMode: 'contain'},
+  emptyIcon: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: colors.brandSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+  },
+  emptyTitle: {fontFamily: fonts.bold, fontSize: 20, color: colors.ink, marginBottom: 4},
+  emptyText: {fontFamily: fonts.regular, fontSize: 14, color: colors.inkMuted, textAlign: 'center'},
+  emptyButton: {
+    marginTop: 18,
+    backgroundColor: colors.brand,
+    borderRadius: radius.pill,
+    paddingHorizontal: 22,
+    paddingVertical: 11,
+  },
+  emptyButtonText: {color: colors.white, fontFamily: fonts.semibold, fontSize: 14},
+  titleChip: {
+    position: 'absolute',
+    top: 12,
+    right: 12,
+    backgroundColor: colors.white,
+    borderRadius: radius.pill,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    ...shadow,
+  },
+  titleText: {color: colors.brand, fontFamily: fonts.semibold, fontSize: 12},
 });

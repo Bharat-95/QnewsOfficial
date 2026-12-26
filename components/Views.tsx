@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import IconFeather from 'react-native-vector-icons/Feather';
 import { View, Text, StyleSheet } from 'react-native';
 
 interface PostViewCountProps {
@@ -20,6 +21,23 @@ const stringToHash = (str: string): number => {
 const getInitialViewCount = (postUrl: string): number => {
   const hash = stringToHash(postUrl);
   return (hash % 61) + 40; // Map to 40-100 (61 = 100 - 40 + 1)
+};
+
+const parseJsonSafely = async (response: Response) => {
+  if (!response.ok) {
+    return null;
+  }
+
+  const text = await response.text();
+  if (!text) {
+    return null;
+  }
+
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
 };
 
 const PostViewCount: React.FC<PostViewCountProps> = ({ postUrl }) => {
@@ -55,8 +73,10 @@ const PostViewCount: React.FC<PostViewCountProps> = ({ postUrl }) => {
           ),
         ]);
 
-        const dataTe = responseTe.ok ? await responseTe.json() : null;
-        const dataEn = responseEn.ok ? await responseEn.json() : null;
+        const [dataTe, dataEn] = await Promise.all([
+          parseJsonSafely(responseTe),
+          parseJsonSafely(responseEn),
+        ]);
 
         const viewCountTe = parseInt(dataTe?.[0]?.dates?.[0]?.items?.[0]?.value || '0', 10);
         const viewCountEn = parseInt(dataEn?.[0]?.dates?.[0]?.items?.[0]?.value || '0', 10);
@@ -65,7 +85,7 @@ const PostViewCount: React.FC<PostViewCountProps> = ({ postUrl }) => {
         setViewCount(initialViewCount + viewCountTe + viewCountEn);
       } catch (err) {
         console.error('Error fetching view count:', err);
-        setError('Failed to fetch view count');
+        setViewCount(initialViewCount);
       }
     };
 
@@ -81,22 +101,26 @@ const PostViewCount: React.FC<PostViewCountProps> = ({ postUrl }) => {
   }
 
   return (
-    <View style={styles.container}>
+    <View style={styles.container} accessibilityLabel={`${viewCount} views`}>
+      <IconFeather name="eye" size={18} color="#44403c" />
       <Text style={styles.viewCountNumber}>{viewCount}</Text>
-      <Text style={styles.viewLabel}>Views</Text>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
   container: {
+    flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
   },
   viewCountNumber: {
-    fontSize: 12,
-    fontWeight: '600', // Corrected to valid value
-    color: '#dd6b20',
+    fontSize: 13,
+    marginLeft: 6,
+    fontFamily: 'Poppins-Medium',
+    color: '#44403c',
   },
   viewLabel: {
     fontSize: 10,

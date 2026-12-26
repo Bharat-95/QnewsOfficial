@@ -12,6 +12,7 @@ import {
   ScrollView,
   TouchableWithoutFeedback,
   TouchableOpacity,
+  ActivityIndicator,
 } from 'react-native';
 import axios from 'axios';
 import { useLanguage } from '../context/languageContext';
@@ -19,6 +20,8 @@ import Like from '../components/Like';
 import ShareButton from '../components/Share';
 import Views from '../components/Views';
 import Speak from '../components/Speak';
+import StoryPage from '../components/StoryPage';
+import { colors, fonts, radius, shadow } from '../theme';
 import { WebView } from 'react-native-webview';
 import {
   BannerAd,
@@ -30,6 +33,7 @@ import {
   InterstitialAd,
   AdEventType,
 } from 'react-native-google-mobile-ads';
+import { apiUrl } from '../config/api';
 
 const { width, height } = Dimensions.get('window');
 
@@ -50,6 +54,12 @@ const stripHtmlTags = html => {
 
   let text = html.replace(/<\/?[^>]+(>|$)/g, '');
   text = text
+    .replace(/&nbsp;/g, '')
+        .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
     .replace(/\u00a0/g, '')
     .replace(/\&/g, '')
     .replace(/\ /g, '')
@@ -90,16 +100,17 @@ const getFontFamily = (lang, type) => {
   }
 };
 
-const Home = ({ setShowBottom, setShowHeader }) => {
+const Home = ({ setShowBottom, setShowHeader, onInitialDataLoaded }) => {
   const [newsList, setNewsList] = useState([]);
   const [videos, setVideos] = useState([]);
   const [refreshing, setRefreshing] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
   const { language } = useLanguage();
+  const [pageH, setPageH] = useState(height);
   const scrollY = useRef(new Animated.Value(0)).current;
   const flatListRef = useRef(null);
   const [playingVideoId, setPlayingVideoId] = useState(null);
   const [greetings, setGreetings] = useState([]);
+  const [loaded, setLoaded] = useState(false);
 
   const handleTap = () => {
     setShowBottom(prev => {
@@ -130,7 +141,7 @@ useEffect(() => {
 
   const fetchGreetings = async () => {
     try {
-      const res = await axios.get('https://3jvmmmwqx6.execute-api.ap-south-1.amazonaws.com/newsEn/greetings/get');
+      const res = await axios.get(apiUrl('/newsEn/greetings/get'));
       const data = res.data?.data || [];
       const validGreetings = data.filter(item => item.createdAt && !isNaN(new Date(item.createdAt)));
       if (data.length !== validGreetings.length) {
@@ -138,21 +149,32 @@ useEffect(() => {
       }
       setGreetings(validGreetings);
     } catch (error) {
+      if (error?.response?.status === 404) {
+        setGreetings([]);
+        return;
+      }
+
       console.log('Fetch Greetings Error:', error);
     }
   };
 
   const fetchNews = async () => {
     try {
-      const res = await axios.get('https://3jvmmmwqx6.execute-api.ap-south-1.amazonaws.com/newsEn');
-      const approved = res.data.data
-        .filter(i => i.status === 'Approved')
-        .filter(i => i.createdAt && !isNaN(new Date(i.createdAt)))
+      const res = await axios.get(apiUrl('/newsEn/latest50'));
+      const feed = Array.isArray(res.data?.data) ? res.data.data : [];
+      const validItems = feed.filter(i => i.createdAt && !isNaN(new Date(i.createdAt)));
+      const approvedItems = validItems.filter(i => i.status === 'Approved');
+      const itemsToRender = (approvedItems.length > 0 ? approvedItems : validItems)
         .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-      if (res.data.data.length !== approved.length) {
-        console.log('Invalid or unapproved news items:', res.data.data.filter(i => !i.createdAt || isNaN(new Date(i.createdAt)) || i.status !== 'Approved'));
+
+      if (feed.length !== itemsToRender.length) {
+        console.log(
+          'Skipped news items:',
+          feed.filter(i => !i.createdAt || isNaN(new Date(i.createdAt))),
+        );
       }
-      setNewsList(approved);
+
+      setNewsList(itemsToRender);
     } catch (error) {
       console.log('Fetch News Error:', error);
     }
@@ -160,7 +182,7 @@ useEffect(() => {
 
   const fetchVideos = async () => {
     try {
-      const res = await axios.get('https://3jvmmmwqx6.execute-api.ap-south-1.amazonaws.com/video');
+      const res = await axios.get(apiUrl('/video'));
       setVideos(res.data?.data || []);
     } catch (error) {
       console.log('Fetch Videos Error:', error);
@@ -170,18 +192,18 @@ useEffect(() => {
   const onRefresh = async () => {
     setRefreshing(true);
     await Promise.all([fetchNews(), fetchVideos(), fetchGreetings()]);
+    setLoaded(true);
     setRefreshing(false);
     flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
   };
 
   useEffect(() => {
     const fetchData = async () => {
-      setIsLoading(true);
       await onRefresh();
-      setIsLoading(false);
+      onInitialDataLoaded?.();
     };
     fetchData();
-  }, []);
+  }, [onInitialDataLoaded]);
 
   const combinedList = useMemo(() => {
   const allItems = [...newsList, ...greetings]
@@ -200,6 +222,12 @@ useEffect(() => {
     }
   }
 
+  // Videos not placed between stories go at the end, so the feed is never
+  // empty while there are videos (for example on a day with no news yet).
+  while (videoIndex < videos.length) {
+    list.push({ type: 'video', ...videos[videoIndex++] });
+  }
+
   return list;
 }, [newsList, greetings, videos]);
 
@@ -208,16 +236,8 @@ useEffect(() => {
     console.log('Combined List First 3 Items:', combinedList.slice(0, 3));
   }, [combinedList]);
 
-  if (isLoading) {
-    return (
-      <View style={styles.container}>
-        <Text>Loading...</Text>
-      </View>
-    );
-  }
-
   const renderItem = ({ item, index }) => {
-    const inputRange = [(index - 1) * height, index * height, (index + 1) * height];
+    const inputRange = [(index - 1) * pageH, index * pageH, (index + 1) * pageH];
     const opacity = scrollY.interpolate({ inputRange, outputRange: [0, 1, 0], extrapolate: 'clamp' });
     const scale = scrollY.interpolate({ inputRange, outputRange: [0.95, 1, 0.95], extrapolate: 'clamp' });
 
@@ -225,7 +245,7 @@ useEffect(() => {
       const isPlaying = playingVideoId === item.videoId;
       console.log('Video Item:', { videoId: item.videoId, isPlaying });
       return (
-        <Animated.View style={[styles.page, { opacity }]}>
+        <Animated.View style={[styles.page, { height: pageH, opacity }]}>
           <View style={styles.videoContainer}>
             {isPlaying ? (
               <WebView
@@ -258,7 +278,7 @@ useEffect(() => {
                   <Image
                     source={{ uri: `https://img.youtube.com/vi/${item.videoId}/hqdefault.jpg` }}
                     style={styles.thumbnail}
-                    resizeMode="contain"
+                    resizeMode="cover"
                     onError={e => console.log('Thumbnail Error:', e)}
                   />
                 ) : (
@@ -269,15 +289,21 @@ useEffect(() => {
                 <View style={styles.playButton}>
                   <Text style={styles.playButtonText}>▶</Text>
                 </View>
+                <View style={styles.youtubeTag}>
+                  <Text style={styles.youtubeTagText}>YouTube</Text>
+                </View>
               </TouchableOpacity>
             )}
           </View>
           <View style={styles.videoDescriptionContainer}>
-            <Text style={styles.videoTitle}>{item.title || 'No Title'}</Text>
-            <ScrollView contentContainerStyle={styles.videoDescriptionContent}>
-              <Text style={styles.videoDescription}>
-                {item.description || 'No description available.'}
-              </Text>
+            <View style={styles.videoBadge}>
+              <Text style={styles.videoBadgeText}>{language === 'te' ? 'వీడియో' : 'VIDEO'}</Text>
+            </View>
+            <Text style={styles.videoTitle} numberOfLines={3}>{item.title || 'Q News'}</Text>
+            <ScrollView contentContainerStyle={styles.videoDescriptionContent} showsVerticalScrollIndicator={false}>
+              {item.description ? (
+                <Text style={styles.videoDescription}>{item.description}</Text>
+              ) : null}
             </ScrollView>
           </View>
         </Animated.View>
@@ -288,7 +314,7 @@ useEffect(() => {
 
     if (item.greetingId) {
       return (
-        <View style={[styles.page, { padding: 0 }]}>
+        <View style={[styles.page, { height: pageH, padding: 0 }]}>
           {item.mediaType === 'image' ? (
             <Image
               source={{ uri: item.fileUrl }}
@@ -307,70 +333,23 @@ useEffect(() => {
     }
 
     return (
-      <TouchableWithoutFeedback onPress={handleTap}>
-       
-        <Animated.View style={[styles.page, { opacity, transform: [{ scale }] }]}>
-          <View style={styles.imageWrapper}>
-          
-            {item.image ? (
-              <Image source={{ uri: item.image }} style={styles.image} resizeMode="cover" />
-            ) : (
-              <View style={[styles.image, { backgroundColor: '#eee' }]} />
-            )}
-            <Image source={require('../assets/Logo.png')} style={styles.logo} />
-          </View>
-          <View style={styles.fixedHeadlineContainer}>
-            <Text
-              style={[
-                styles.headline,
-                {
-                  fontFamily: getFontFamily(language, 'headline'),
-                  fontSize: getHeadlineFontSize(language),
-                  lineHeight: getLineHeight1(language),
-                },
-              ]}
-            >
-              {language === 'te' ? item.headlineTe : item.headlineEn}
-            </Text>
-            <View style={styles.ButtonsContainer}>
-              <Like newsId={item.newsId} initialLikes={item.likes} initialLikedBy={item.likedBy} />
-              <ShareButton newsData={item} language={language} />
-              <Views postUrl={`/news/${item.newsId}`} />
-              <Speak
-                newsText={language === 'te' ? stripHtmlTags(item.newsTe) : stripHtmlTags(item.newsEn)}
-                language={language}
-              />
-            </View>
-          </View>
-          <Text style={{ paddingHorizontal: 15, fontSize: 10, fontWeight: '500', paddingBottom: 7 }}>
-            {item.employeeId} {'|'} {formatDate(item.createdAt)}
-          </Text>
-          <ScrollView style={styles.scrollableDescription} contentContainerStyle={styles.descriptionContainer}>
-            <Text
-              style={[
-                styles.description,
-                {
-                  fontFamily: getFontFamily(language, 'description'),
-                  fontSize: getDescriptionFontSize(language),
-                  lineHeight: getLineHeight(language),
-                },
-              ]}
-            >
-              {stripHtmlTags(language === 'te' ? item.newsTe : item.newsEn)}
-            </Text>
-          </ScrollView>
-        </Animated.View>
-      </TouchableWithoutFeedback>
+      <StoryPage
+        item={item}
+        index={index}
+        scrollY={scrollY}
+        language={language}
+        onTap={handleTap}
+        pageHeight={pageH}
+        viewsUrl={`/news/${item.newsId}`}
+      />
     );
   };
 
   return (
-    <View style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor="white" />
-       
+    <View style={styles.container} onLayout={e => { const h = Math.round(e.nativeEvent.layout.height); if (h && h !== pageH) setPageH(h); }}>
       <Animated.FlatList
      onMomentumScrollEnd={({ nativeEvent }) => {
-  const index = Math.round(nativeEvent.contentOffset.y / height);
+  const index = Math.round(nativeEvent.contentOffset.y / pageH);
   if (index !== 0 && index % 10 === 0 && index !== lastShownIndex.current) {
     lastShownIndex.current = index;
     console.log('Showing interstitial at:', index);
@@ -384,18 +363,37 @@ useEffect(() => {
         keyExtractor={(_, idx) => idx.toString()}
         pagingEnabled
         showsVerticalScrollIndicator={false}
-        snapToInterval={height}
+        snapToInterval={pageH}
         snapToAlignment="start"
         decelerationRate={Platform.OS === 'ios' ? 'fast' : 0.8}
         scrollEventThrottle={16}
         disableIntervalMomentum
         onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })}
-        getItemLayout={(_, index) => ({ length: height, offset: height * index, index })}
+        getItemLayout={(_, index) => ({ length: pageH, offset: pageH * index, index })}
         initialNumToRender={3}
         maxToRenderPerBatch={5}
         windowSize={5}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-        
+        ListEmptyComponent={
+          <TouchableWithoutFeedback onPress={handleTap}>
+            <View style={[styles.emptyState, { height: pageH }]}>
+              {loaded ? (
+                <>
+                  <Text style={styles.emptyTitle}>
+                    {language === 'te' ? 'ఇంకా వార్తలు లేవు' : 'No news yet'}
+                  </Text>
+                  <Text style={styles.emptyText}>
+                    {language === 'te'
+                      ? 'కొత్త వార్తల కోసం కిందకు లాగండి'
+                      : 'Pull down to check for new stories'}
+                  </Text>
+                </>
+              ) : (
+                <ActivityIndicator size="large" color={colors.brand} />
+              )}
+            </View>
+          </TouchableWithoutFeedback>
+        }
       />
     </View>
   );
@@ -405,7 +403,10 @@ export default Home;
 
 // Styles remain unchanged
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: 'black' },
+  container: { flex: 1, backgroundColor: colors.paper },
+  emptyState: { width, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32 },
+  emptyTitle: { fontFamily: 'Poppins-SemiBold', fontSize: 18, color: colors.ink, marginBottom: 6, textAlign: 'center' },
+  emptyText: { fontFamily: 'Poppins-Regular', fontSize: 14, color: colors.muted || '#78716c', textAlign: 'center' },
   page: {
     width,
     height,
@@ -463,63 +464,89 @@ const styles = StyleSheet.create({
   },
   videoContainer: {
     width,
-    height: height * 0.5,
-    backgroundColor: 'black',
+    height: height * 0.42,
+    backgroundColor: '#0c0a09',
     justifyContent: 'center',
     alignItems: 'center',
     zIndex: 1,
   },
   video: {
     width,
-    height: height * 0.5,
+    height: height * 0.42,
     minWidth: width,
-    minHeight: height * 0.5,
-    backgroundColor: 'black',
-    borderWidth: 1,
-    borderColor: 'red',
+    minHeight: height * 0.42,
+    backgroundColor: '#0c0a09',
   },
   thumbnailContainer: {
     width,
-    height: height * 0.5,
+    height: height * 0.42,
     justifyContent: 'center',
     alignItems: 'center',
     position: 'relative',
   },
   thumbnail: {
     width,
-    height: height * 0.5,
+    height: height * 0.42,
   },
   playButton: {
     position: 'absolute',
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: colors.brand,
     justifyContent: 'center',
     alignItems: 'center',
+    borderWidth: 4,
+    borderColor: 'rgba(255,255,255,0.85)',
+    ...shadow,
   },
   playButtonText: {
-    fontSize: 30,
+    fontSize: 28,
     color: 'white',
     textAlign: 'center',
+    marginLeft: 4,
   },
+  youtubeTag: {
+    position: 'absolute',
+    right: 12,
+    bottom: 12,
+    backgroundColor: 'rgba(0,0,0,0.65)',
+    borderRadius: radius.pill,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  youtubeTagText: { color: 'white', fontFamily: fonts.medium, fontSize: 11 },
   videoDescriptionContainer: {
+    flex: 1,
     width,
-    height: height * 0.5,
-    backgroundColor: 'white',
-    paddingHorizontal: 15,
-    paddingTop: 10,
+    backgroundColor: '#1c1917',
+    paddingHorizontal: 18,
+    paddingTop: 18,
   },
+  videoBadge: {
+    alignSelf: 'flex-start',
+    backgroundColor: colors.brand,
+    borderRadius: radius.pill,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    marginBottom: 10,
+  },
+  videoBadgeText: { color: 'white', fontFamily: fonts.semibold, fontSize: 11, letterSpacing: 0.6 },
   videoDescriptionContent: {
-    paddingBottom: 20,
+    paddingBottom: 140,
   },
   videoTitle: {
-    fontSize: 16,
-    color: '#E2670A',
+    fontSize: 18,
+    lineHeight: 26,
+    fontFamily: fonts.semibold,
+    color: 'white',
     marginBottom: 10,
   },
   videoDescription: {
-    color: '#333',
+    color: '#d6d3d1',
+    fontFamily: fonts.regular,
+    fontSize: 14,
+    lineHeight: 22,
   },
   errorText: {
     color: 'red',

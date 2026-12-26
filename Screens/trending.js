@@ -19,6 +19,9 @@ import Like from '../components/Like';
 import ShareButton from '../components/Share';
 import Views from '../components/Views';
 import Speak from '../components/Speak';
+import { apiUrl } from '../config/api';
+import StoryPage from '../components/StoryPage';
+import { colors } from '../theme';
 
 const { width, height } = Dimensions.get('window');
 
@@ -67,6 +70,7 @@ const Trending = ({ setShowBottom, setShowHeader }) => {
   const [refreshing, setRefreshing] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const { language } = useLanguage();
+  const [pageH, setPageH] = useState(height);
   const navigation = useNavigation();
   const scrollY = useRef(new Animated.Value(0)).current;
   const flatListRef = useRef(null);
@@ -97,14 +101,15 @@ const Trending = ({ setShowBottom, setShowHeader }) => {
 
   const fetchData = useCallback(async () => {
     try {
-      const response = await axios.get('https://3jvmmmwqx6.execute-api.ap-south-1.amazonaws.com/newsEn');
+      const response = await axios.get(apiUrl('/newsEn'));
       const responseData = response.data.data;
-      console.log('Trending: API response', responseData); // Debug
       if (Array.isArray(responseData)) {
         const filteredData = responseData.filter(news => news.status === 'Approved');
-        const shuffledData = shuffleArray(filteredData);
-        setData(shuffledData);
-        console.log('Trending First 3 Items:', shuffledData.slice(0, 3)); // Debug
+        // Most liked first; newer stories win ties.
+        const ranked = [...filteredData].sort(
+          (a, b) => (b.likes || 0) - (a.likes || 0) || new Date(b.createdAt) - new Date(a.createdAt),
+        );
+        setData(ranked);
       } else {
         console.error('Response data is not an array');
         setData([]);
@@ -133,95 +138,44 @@ const Trending = ({ setShowBottom, setShowHeader }) => {
 
   if (isLoading) {
     return (
-      <View style={styles.container}>
-        <Text>Loading...</Text>
+      <View style={styles.loadingContainer}>
+        <Image source={require('../assets/Logo.png')} style={styles.loadingLogo} />
       </View>
     );
   }
 
-  const renderItem = ({ item, index }) => {
-    const inputRange = [(index - 1) * height, index * height, (index + 1) * height];
-    const opacity = scrollY.interpolate({ inputRange, outputRange: [0, 1, 0], extrapolate: 'clamp' });
-    const scale = scrollY.interpolate({ inputRange, outputRange: [0.95, 1, 0.95], extrapolate: 'clamp' });
-
-    return (
-      <TouchableWithoutFeedback onPress={handleTap}>
-        <Animated.View style={[styles.page, { opacity, transform: [{ scale }] }]}>
-          <View style={styles.imageWrapper}>
-            {item.image ? (
-              <Image source={{ uri: item.image }} style={styles.image} resizeMode="cover" />
-            ) : (
-              <View style={[styles.image, { backgroundColor: '#eee' }]} />
-            )}
-            <Image source={require('../assets/Logo.png')} style={styles.logo} />
-          </View>
-          <View style={styles.fixedHeadlineContainer}>
-            <Text
-              style={[
-                styles.headline,
-                {
-                  fontFamily: getFontFamily(language, 'headline'),
-                  fontSize: getHeadlineFontSize(language),
-                  lineHeight: getLineHeight1(language),
-                },
-              ]}
-              numberOfLines={2}
-            >
-              {language === 'te' ? item.headlineTe : item.headlineEn}
-            </Text>
-            <View style={styles.ButtonsContainer}>
-              <Like newsId={item.newsId} initialLikes={item.likes} initialLikedBy={item.likedBy} />
-              <ShareButton newsData={item} language={language} />
-              <Views postUrl={`/news/${item.newsId}`} />
-              <Speak
-                newsText={language === 'te' ? stripHtmlTags(item.newsTe) : stripHtmlTags(item.newsEn)}
-                language={language}
-              />
-            </View>
-          </View>
-          <Text style={{ paddingHorizontal: 15, fontSize: 10, fontWeight: '500', paddingBottom: 7 }}>
-            {item.employeeId} {'|'} {formatDate(item.createdAt)}
-          </Text>
-          <ScrollView style={styles.scrollableDescription} contentContainerStyle={styles.descriptionContainer}>
-            <Text
-              style={[
-                styles.description,
-                {
-                  fontFamily: getFontFamily(language, 'description'),
-                  fontSize: getDescriptionFontSize(language),
-                  lineHeight: getLineHeight(language),
-                },
-              ]}
-            >
-              {stripHtmlTags(language === 'te' ? item.newsTe : item.newsEn)}
-            </Text>
-          </ScrollView>
-        </Animated.View>
-      </TouchableWithoutFeedback>
-    );
-  };
+  const renderItem = ({ item, index }) => (
+    <StoryPage
+      item={item}
+      index={index}
+      scrollY={scrollY}
+      language={language}
+      onTap={handleTap}
+        pageHeight={pageH}
+      viewsUrl={`/news/${item.newsId}`}
+    />
+  );
 
   return (
-    <View style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor="white" />
+    <View style={styles.container} onLayout={e => { const h = Math.round(e.nativeEvent.layout.height); if (h && h !== pageH) setPageH(h); }}>
       <Animated.FlatList
         ref={flatListRef}
         data={data}
         renderItem={renderItem}
-        keyExtractor={(_, idx) => idx.toString()}
+        keyExtractor={(item, idx) => String(item.newsId || idx)}
         pagingEnabled
         showsVerticalScrollIndicator={false}
-        snapToInterval={height}
+        snapToInterval={pageH}
         snapToAlignment="start"
         decelerationRate={Platform.OS === 'ios' ? 'fast' : 0.8}
         scrollEventThrottle={16}
         disableIntervalMomentum
         onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })}
-        getItemLayout={(_, index) => ({ length: height, offset: height * index, index })}
+        getItemLayout={(_, index) => ({ length: pageH, offset: pageH * index, index })}
         initialNumToRender={3}
         maxToRenderPerBatch={5}
         windowSize={5}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.brand} colors={[colors.brand]} />}
       />
     </View>
   );
@@ -230,7 +184,18 @@ const Trending = ({ setShowBottom, setShowHeader }) => {
 export default Trending;
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: 'black' },
+  container: { flex: 1, backgroundColor: 'white' },
+  loadingContainer: {
+    flex: 1,
+    backgroundColor: 'white',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  loadingLogo: {
+    width: 180,
+    height: 180,
+    resizeMode: 'contain',
+  },
   page: {
     width,
     height,

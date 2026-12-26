@@ -110,11 +110,14 @@ const Speak: React.FC<SpeakProps> = ({ newsText, language }) => {
       <TouchableOpacity
         onPress={isSpeaking ? stopText : speakText}
         disabled={!newsText}
+        hitSlop={8}
+        accessibilityLabel={isSpeaking ? 'Stop reading' : 'Read aloud'}
+        style={[styles.button, isSpeaking && styles.buttonActive]}
       >
         <Icon
-          name={isSpeaking ? 'volume-off' : 'volume-up'}
-          size={30}
-          color={isSpeaking ? 'red' : '#dd6b20'}
+          name={isSpeaking ? 'stop' : 'volume-up'}
+          size={20}
+          color={isSpeaking ? '#ffffff' : '#44403c'}
         />
       </TouchableOpacity>
     </View>
@@ -127,6 +130,17 @@ const styles = StyleSheet.create({
   container: {
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 10,
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+  },
+  button: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  buttonActive: {
+    backgroundColor: '#e5520b',
   },
 });

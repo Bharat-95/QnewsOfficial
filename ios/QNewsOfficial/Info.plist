@@ -4,15 +4,6 @@
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
-	<key>GADApplicationIdentifier</key>
-<string>ca-app-pub-5147970592590624~5613365237</string>
-<key>NSPhotoLibraryUsageDescription</key>
-<string>This app needs access to your photo library to allow users to upload or view images.</string>
-<key>NSMicrophoneUsageDescription</key>
-<string>This app may need access to your microphone for audio features.</string>
-
-
-
 	<key>CFBundleDisplayName</key>
 	<string>QNewsOfficial</string>
 	<key>CFBundleExecutable</key>
@@ -44,6 +35,8 @@
 	</array>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>GADApplicationIdentifier</key>
+	<string>ca-app-pub-5147970592590624~5613365237</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSAppTransportSecurity</key>
@@ -55,6 +48,10 @@
 	</dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>This app uses your location to show nearby news and improve experience.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>This app may need access to your microphone for audio features.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>This app shares a generated news image. We do not access or store your personal photos.</string>
 	<key>NSUserNotificationsUsageDescription</key>
 	<string>QNewsOfficial needs your permission to send you news updates and notifications.</string>
 	<key>OneSignalAppId</key>
@@ -102,6 +99,23 @@
 		<string>Fontisto.ttf</string>
 		<string>NotoSansTelugu.ttf</string>
 	</array>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+		<key>UISceneConfigurations</key>
+		<dict>
+			<key>UIWindowSceneSessionRoleApplication</key>
+			<array>
+				<dict>
+					<key>UISceneConfigurationName</key>
+					<string>Default Configuration</string>
+					<key>UISceneDelegateClassName</key>
+					<string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
+				</dict>
+			</array>
+		</dict>
+	</dict>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>

@@ -1,8 +1,8 @@
 import React, { useRef } from 'react';
-import { StyleSheet, View, Text, Image, Alert, Linking, Platform } from 'react-native';
+import { StyleSheet, View, Text, Image, Alert, Linking, Platform, TouchableOpacity } from 'react-native';
 import Share from 'react-native-share';
 import ViewShot, { captureRef } from 'react-native-view-shot';
-import IconFontAwesome from 'react-native-vector-icons/FontAwesome';
+import IconFeather from 'react-native-vector-icons/Feather';
 
 interface ShareButtonProps {
   newsData: {
@@ -67,7 +67,7 @@ const ShareButton: React.FC<ShareButtonProps> = ({ newsData, language }) => {
     }
 
     const deepLink = `qnews://${newsData.newsId}`;
-    const webLink = `https://www.qgroupmedia.com/news/${newsData.newsId}?language=${language}`;
+    const webLink = `https://www.qnews.in/news/${newsData.newsId}?language=${language}`;
     const androidDeepLink = `intent://${newsData.newsId}?language=${language}#Intent;scheme=qnews;package=com.qnews.app;end;`;
 
     const supported = await Linking.canOpenURL(deepLink);
@@ -116,7 +116,9 @@ const ShareButton: React.FC<ShareButtonProps> = ({ newsData, language }) => {
 
       {/* 🔹 Visible Share Button */}
       <View style={styles.buttonContainer}>
-        <IconFontAwesome name="share" size={24} color="#dd6b20" onPress={shareContent} />
+        <TouchableOpacity onPress={shareContent} style={styles.shareButton} hitSlop={8} accessibilityLabel="Share">
+          <IconFeather name="share-2" size={17} color="#ffffff" />
+        </TouchableOpacity>
       </View>
     </>
   );
@@ -157,7 +159,15 @@ const styles = StyleSheet.create({
   buttonContainer: {
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 10,
+    paddingHorizontal: 6,
+  },
+  shareButton: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#e5520b',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });
 

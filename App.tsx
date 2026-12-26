@@ -5,18 +5,28 @@ import {
   StyleSheet,
   Platform,
   View,
+  Image,
 } from 'react-native';
 import Header from './components/Header';
 import AppNavigator from './navigation/AppNavigator';
 import Bottom from './components/Bottom';
-import { NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
 import LanguageProvider from './context/languageContext';
 import {OneSignal, LogLevel} from 'react-native-onesignal';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import {apiUrl} from './config/api';
 
+
+const navigationRef = createNavigationContainerRef();
+// Screens whose story photo runs behind the status bar.
+const FULL_BLEED_ROUTES = ['Home', 'Category', 'Trending'];
 
 const App = () => {
+  const [currentRoute, setCurrentRoute] = useState<string | undefined>('Home');
   const [showBottom, setShowBottom] = useState(false);
   const [showHeader, setShowHeader] = useState(false);
+  const [navigationReady, setNavigationReady] = useState(false);
+  const [homeReady, setHomeReady] = useState(false);
 
     useEffect(() => {
     // Initialize OneSignal
@@ -59,7 +69,7 @@ const App = () => {
         console.log('Push Token:', pushToken);
 
         const response = await fetch(
-          'https://3jvmmmwqx6.execute-api.ap-south-1.amazonaws.com/token/register-token',
+          apiUrl('/token/register-token'),
           {
             method: 'POST',
             headers: {
@@ -71,6 +81,8 @@ const App = () => {
 
         if (response.ok) {
           console.log('Token registered successfully:', await response.json());
+        } else if (response.status === 404) {
+          console.log('Token registration endpoint is not available on the current backend.');
         } else {
           console.error(
             'Failed to register token:',
@@ -88,21 +100,41 @@ const App = () => {
 
 
   return (
+    <SafeAreaProvider>
     <LanguageProvider>
-      {/* Force white background color for StatusBar */}
+      {/* Edge to edge: story photos run behind the status bar; other screens add the top inset themselves. */}
       <StatusBar
-        translucent={false}
-        backgroundColor="white"
-        barStyle="dark-content"
+        translucent
+        backgroundColor="transparent"
+        barStyle={FULL_BLEED_ROUTES.includes(currentRoute || '') && navigationReady && homeReady ? 'light-content' : 'dark-content'}
       />
-      <SafeAreaView style={styles.safeArea}>
-        <NavigationContainer>
+      <View style={styles.safeArea}>
+        <NavigationContainer
+          ref={navigationRef}
+          onReady={() => {
+            setNavigationReady(true);
+            setCurrentRoute(navigationRef.getCurrentRoute()?.name);
+          }}
+          onStateChange={() => setCurrentRoute(navigationRef.getCurrentRoute()?.name)}>
           {showHeader && <Header />}
-          <AppNavigator setShowBottom={setShowBottom} setShowHeader={setShowHeader} />
-          {showBottom && <Bottom />}
+          <AppNavigator
+            setShowBottom={setShowBottom}
+            setShowHeader={setShowHeader}
+            onHomeReady={() => setHomeReady(true)}
+          />
+          {showBottom && <Bottom current={currentRoute} />}
         </NavigationContainer>
-      </SafeAreaView>
+        {!(navigationReady && homeReady) && (
+          <View style={styles.launchOverlay}>
+            <Image
+              source={require('./assets/Logo.png')}
+              style={styles.launchLogo}
+            />
+          </View>
+        )}
+      </View>
     </LanguageProvider>
+    </SafeAreaProvider>
   );
 };
 
@@ -112,6 +144,17 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: 'white',
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight : 0,
+  },
+  launchOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'white',
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 9999,
+  },
+  launchLogo: {
+    width: 220,
+    height: 220,
+    resizeMode: 'contain',
   },
 });
