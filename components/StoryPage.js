@@ -1,20 +1,23 @@
 // One full-screen news story, used by Home, Category and Trending.
 // Tap anywhere to show the header and bottom bar (handled by onTap).
-import React, { memo, useState } from 'react';
+import React, { memo, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
   Image,
   Animated,
   Dimensions,
-  ScrollView,
+  Platform,
+  StatusBar,
   StyleSheet,
+  TouchableOpacity,
   TouchableWithoutFeedback,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Like from './Like';
 import ShareButton from './Share';
 import Speak from './Speak';
+import ArticleSheet from './ArticleSheet';
 import {
   colors,
   radius,
@@ -38,6 +41,8 @@ const SHEET_OVERLAP = 22;
 // Top-to-bottom shade so white status bar icons stay readable on light photos.
 // 32 thin slices with an eased curve, so the shade has no visible bands.
 const FADE_STEPS = Array.from({ length: 32 }, (_, i) => +(0.42 * Math.pow(1 - i / 32, 1.6)).toFixed(3));
+// Space kept for the "Read full story" link under clipped text.
+const READ_MORE_HEIGHT = 40;
 const IMAGE_HEIGHT = Math.min(width * 0.62, windowHeight * 0.36) + SHEET_OVERLAP;
 
 const Avatar = ({ photo, name, size = 40, logo }) => {
@@ -68,6 +73,12 @@ const Avatar = ({ photo, name, size = 40, logo }) => {
 
 const StoryPage = ({ item, index, scrollY, language, onTap, pageHeight = windowHeight, viewsUrl }) => {
   const [imageFailed, setImageFailed] = useState(false);
+  const [bodyBoxHeight, setBodyBoxHeight] = useState(0);
+  // Measured from the rendered text, so the phone's text-size setting is respected.
+  const [measured, setMeasured] = useState({ lines: 0, lineHeight: 0 });
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const barEntry = useRef(null);
+  useEffect(() => () => barEntry.current && StatusBar.popStackEntry(barEntry.current), []);
   const insets = useSafeAreaInsets();
   const te = language === 'te';
   const inputRange = [(index - 1) * pageHeight, index * pageHeight, (index + 1) * pageHeight];
@@ -83,6 +94,42 @@ const StoryPage = ({ item, index, scrollY, language, onTap, pageHeight = windowH
   const reporter = reporterOf(item);
   const reporterName = te ? reporter.nameTe || reporter.nameEn : reporter.nameEn;
   const label = categoryLabel(item.category, language);
+  const byline = `${reporterName || 'Q News'}${reporter.area ? `, ${reporter.area}` : ''}`;
+  const ago = timeAgo(item.createdAt, language);
+  const dateLine = [formatDateTime(item.createdAt), ago].filter(Boolean).join(' · ');
+
+  // The story text is fitted to the page instead of scrolling inside it, so a
+  // vertical swipe always moves to the next story. Longer stories end with
+  // "Read full story", which opens the whole text in its own scrolling sheet.
+  const lineHeight = bodyLineHeight(language);
+  const usable = Math.max(0, bodyBoxHeight - insets.bottom - 6);
+  const realLine = measured.lineHeight || lineHeight;
+  const clipped = bodyBoxHeight > 0 && measured.lines > 0 && measured.lines * realLine > usable;
+  const visibleLines = clipped ? Math.max(1, Math.floor((usable - READ_MORE_HEIGHT) / realLine)) : undefined;
+  // Android's sheet copies the status bar style from the screen behind it when it
+  // opens, so switch to dark icons first (white sheet) and restore on close.
+  const openSheet = () => {
+    if (Platform.OS === 'android') {
+      if (!barEntry.current) {
+        barEntry.current = StatusBar.pushStackEntry({ barStyle: 'dark-content', animated: false });
+      }
+      // StatusBar applies its change on the next tick; open after it lands.
+      setTimeout(() => setSheetOpen(true), 32);
+      return;
+    }
+    setSheetOpen(true);
+  };
+  const closeSheet = () => {
+    setSheetOpen(false);
+    if (barEntry.current) {
+      StatusBar.popStackEntry(barEntry.current);
+      barEntry.current = null;
+    }
+  };
+  const bodyStyle = [
+    styles.body,
+    { fontFamily: fontFor(language, 'body'), fontSize: bodySize(language), lineHeight },
+  ];
 
   return (
     <TouchableWithoutFeedback onPress={onTap}>
@@ -118,9 +165,6 @@ const StoryPage = ({ item, index, scrollY, language, onTap, pageHeight = windowH
 
         <View style={styles.sheet}>
           <View style={styles.tagRow}>
-            <View style={styles.logoBadge}>
-              <Image source={LOGO} style={styles.logo} />
-            </View>
             {label ? (
               <View style={styles.categoryChip}>
                 <Text style={styles.categoryText} numberOfLines={1}>
@@ -129,19 +173,22 @@ const StoryPage = ({ item, index, scrollY, language, onTap, pageHeight = windowH
               </View>
             ) : null}
             <View style={{ flex: 1 }} />
-            <View style={styles.agoPill}>
-              <Text style={styles.agoText}>{timeAgo(item.createdAt, language)}</Text>
+            <View style={styles.actions}>
+              <Like newsId={item.newsId} initialLikes={item.likes} initialLikedBy={item.likedBy} />
+              <Speak newsText={body} language={te ? 'te' : 'en'} />
+              <ShareButton newsData={item} language={language} />
             </View>
           </View>
+
           <View style={styles.metaRow}>
-            <Avatar photo={reporter.photo} name={reporterName || 'Q News'} logo={!reporterName} />
+            <Avatar photo={reporter.photo} name={reporterName || 'Q News'} logo={!reporterName} size={34} />
             <View style={styles.metaText}>
               <Text style={styles.reporterName} numberOfLines={1}>
                 {reporterName || 'Q News'}
                 {reporter.area ? <Text style={styles.reporterArea}>{`, ${reporter.area}`}</Text> : null}
               </Text>
               <Text style={styles.dateText} numberOfLines={1}>
-                {formatDateTime(item.createdAt)}
+                {dateLine}
               </Text>
             </View>
           </View>
@@ -160,34 +207,58 @@ const StoryPage = ({ item, index, scrollY, language, onTap, pageHeight = windowH
             {headline}
           </Text>
 
-          <View style={styles.actions}>
-            <Like newsId={item.newsId} initialLikes={item.likes} initialLikedBy={item.likedBy} />
-            <View style={styles.actionDivider} />
-            <Speak newsText={body} language={te ? 'te' : 'en'} />
-            <View style={styles.actionDivider} />
-            <ShareButton newsData={item} language={language} />
-          </View>
-
-          <ScrollView
-            style={styles.bodyScroll}
-            contentContainerStyle={styles.bodyContent}
-            showsVerticalScrollIndicator={false}
-            nestedScrollEnabled
+          <View
+            style={styles.bodyBox}
+            onLayout={e => {
+              const h = Math.round(e.nativeEvent.layout.height);
+              if (h !== bodyBoxHeight) setBodyBoxHeight(h);
+            }}
           >
+            {/* Invisible copy of the whole text, only to count its lines. */}
             <Text
-              style={[
-                styles.body,
-                {
-                  fontFamily: fontFor(language, 'body'),
-                  fontSize: bodySize(language),
-                  lineHeight: bodyLineHeight(language),
-                },
-              ]}
+              style={[bodyStyle, styles.measure]}
+              pointerEvents="none"
+              accessible={false}
+              importantForAccessibility="no-hide-descendants"
+              onTextLayout={e => {
+                const ls = e.nativeEvent.lines || [];
+                const total = ls.reduce((sum, l) => sum + l.height, 0);
+                const next = { lines: ls.length, lineHeight: ls.length ? Math.ceil(total / ls.length) : 0 };
+                if (next.lines !== measured.lines || next.lineHeight !== measured.lineHeight) setMeasured(next);
+              }}
             >
               {body}
             </Text>
-          </ScrollView>
+            <Text style={bodyStyle} numberOfLines={visibleLines} ellipsizeMode="tail">
+              {body}
+            </Text>
+            {clipped ? (
+              <TouchableOpacity
+                onPress={openSheet}
+                style={styles.readMore}
+                hitSlop={8}
+                accessibilityRole="button"
+              >
+                <Text style={styles.readMoreText}>{te ? 'పూర్తి వార్త చదవండి' : 'Read full story'}</Text>
+                <Text style={styles.readMoreArrow}>›</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
         </View>
+        {sheetOpen ? (
+          <ArticleSheet
+            visible
+            onClose={closeSheet}
+            item={item}
+            language={language}
+            headline={headline}
+            body={body}
+            label={label}
+            byline={byline}
+            dateText={dateLine}
+            avatar={<Avatar photo={reporter.photo} name={reporterName || 'Q News'} logo={!reporterName} size={34} />}
+          />
+        ) : null}
       </Animated.View>
     </TouchableWithoutFeedback>
   );
@@ -221,21 +292,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   fallbackLogo: { width: 72, height: 72, resizeMode: 'contain', opacity: 0.5 },
-  tagRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
-  logoBadge: {
-    width: 30,
-    height: 30,
-    borderRadius: 9,
-    backgroundColor: colors.white,
-    borderWidth: 1,
-    borderColor: colors.line,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 8,
-  },
-  logo: { width: 24, height: 24, resizeMode: 'contain' },
+  tagRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 8, minHeight: 36 },
+  actions: { flexDirection: 'row', alignItems: 'center', marginRight: -6 },
   categoryChip: {
-    maxWidth: width * 0.6,
+    maxWidth: width * 0.45,
     backgroundColor: colors.brand,
     borderRadius: radius.pill,
     paddingHorizontal: 12,
@@ -253,7 +313,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.white,
     borderTopLeftRadius: radius.xl,
     borderTopRightRadius: radius.xl,
-    paddingTop: 16,
+    paddingTop: 12,
     paddingHorizontal: 18,
   },
   metaRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
@@ -265,32 +325,22 @@ const styles = StyleSheet.create({
   reporterName: { color: colors.ink, fontFamily: fonts.semibold, fontSize: 14 },
   reporterArea: { color: colors.inkMuted, fontFamily: fonts.regular },
   dateText: { color: colors.inkMuted, fontFamily: fonts.regular, fontSize: 11, marginTop: 1 },
-  agoPill: {
-    marginLeft: 8,
-    backgroundColor: colors.paper,
-    borderRadius: radius.pill,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  agoText: { color: colors.inkSoft, fontFamily: fonts.medium, fontSize: 11 },
-  headline: { color: colors.ink, marginBottom: 12 },
-  actions: {
+  headline: { color: colors.ink, marginBottom: 8 },
+  bodyBox: { flex: 1, overflow: 'hidden' },
+  measure: { position: 'absolute', top: 0, left: 0, right: 0, opacity: 0 },
+  readMore: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-around',
-    backgroundColor: colors.paper,
-    borderRadius: radius.lg,
+    alignSelf: 'flex-start',
+    marginTop: 8,
+    paddingHorizontal: 14,
+    height: 30,
+    borderRadius: radius.pill,
+    backgroundColor: colors.brandSoft,
     borderWidth: 1,
-    borderColor: colors.line,
-    paddingVertical: 4,
-    paddingHorizontal: 6,
-    marginBottom: 12,
-    minHeight: 52,
+    borderColor: colors.brandLine,
   },
-  actionDivider: { width: 1, height: 22, backgroundColor: colors.line },
-  bodyScroll: { flex: 1 },
-  bodyContent: { paddingBottom: 140 },
+  readMoreText: { color: colors.brand, fontFamily: fonts.semibold, fontSize: 13 },
+  readMoreArrow: { color: colors.brand, fontFamily: fonts.semibold, fontSize: 18, marginLeft: 6, marginTop: -2 },
   body: { color: colors.inkSoft },
 });

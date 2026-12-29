@@ -116,7 +116,7 @@ const Speak: React.FC<SpeakProps> = ({ newsText, language }) => {
       >
         <Icon
           name={isSpeaking ? 'stop' : 'volume-up'}
-          size={20}
+          size={19}
           color={isSpeaking ? '#ffffff' : '#44403c'}
         />
       </TouchableOpacity>
@@ -130,13 +130,12 @@ const styles = StyleSheet.create({
   container: {
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 6,
-    paddingVertical: 4,
+    paddingHorizontal: 2,
   },
   button: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
   },

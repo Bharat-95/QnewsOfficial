@@ -89,7 +89,7 @@ const handleLike = async () => {
     <TouchableOpacity onPress={handleLike} style={styles.container} hitSlop={8} accessibilityLabel="Like">
       <IconAnt
         name={hasLiked ? 'heart' : 'hearto'}
-        size={19}
+        size={18}
         color={hasLiked ? '#e5520b' : '#44403c'}
       />
       <Text style={[styles.likesText, hasLiked && styles.likedText]}>
@@ -103,12 +103,12 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    paddingHorizontal: 8,
+    height: 34,
   },
   likesText: {
-    fontSize: 13,
-    marginLeft: 6,
+    fontSize: 12,
+    marginLeft: 4,
     color: '#44403c',
     fontFamily: 'Poppins-Medium',
   },

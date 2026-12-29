@@ -117,7 +117,7 @@ const ShareButton: React.FC<ShareButtonProps> = ({ newsData, language }) => {
       {/* 🔹 Visible Share Button */}
       <View style={styles.buttonContainer}>
         <TouchableOpacity onPress={shareContent} style={styles.shareButton} hitSlop={8} accessibilityLabel="Share">
-          <IconFeather name="share-2" size={17} color="#ffffff" />
+          <IconFeather name="share-2" size={15} color="#ffffff" />
         </TouchableOpacity>
       </View>
     </>
@@ -159,12 +159,12 @@ const styles = StyleSheet.create({
   buttonContainer: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 6,
+    paddingHorizontal: 4,
   },
   shareButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     backgroundColor: '#e5520b',
     alignItems: 'center',
     justifyContent: 'center',
